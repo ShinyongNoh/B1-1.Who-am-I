@@ -5,6 +5,7 @@ const siteHeader = document.querySelector('.site-header');
 const themeToggle = document.querySelector('.theme-toggle');
 const backToTop = document.querySelector('.back-to-top');
 const projectList = document.querySelector('#project-list');
+const projectFilters = document.querySelector('#project-filters');
 const projectStatus = document.querySelector('.project-status');
 const contactForm = document.querySelector('.contact-form');
 const formMessage = document.querySelector('.form-message');
@@ -16,6 +17,7 @@ const state = {
   projects: [],
   projectsStatus: 'loading',
   projectsMessage: '로딩 중...',
+  filter: 'all',
   form: {
     isValid: false,
     message: '',
@@ -60,8 +62,41 @@ const setProjectStatus = (status, message = '') => {
   renderProjectStatus();
 };
 
+const getFilterLanguages = () => [...new Set(
+  state.projects.map(({ language }) => language).filter(Boolean)
+)].sort((a, b) => a.localeCompare(b));
+
+const renderFilters = () => {
+  const languages = getFilterLanguages();
+
+  projectFilters.hidden = !languages.length;
+
+  if (!languages.length) {
+    projectFilters.innerHTML = '';
+    return;
+  }
+
+  projectFilters.innerHTML = [
+    { value: 'all', label: 'All' },
+    ...languages.map((language) => ({ value: language, label: language })),
+  ]
+    .map(({ value, label }) => {
+      const isActive = state.filter === value;
+
+      return `
+        <button class="project-filter${isActive ? ' is-active' : ''}" type="button" data-filter="${value}" aria-pressed="${isActive}">
+          ${label}
+        </button>`;
+    })
+    .join('');
+};
+
 const renderProjects = () => {
-  projectList.innerHTML = state.projects
+  const visibleProjects = state.filter === 'all'
+    ? state.projects
+    : state.projects.filter(({ language }) => language === state.filter);
+
+  projectList.innerHTML = visibleProjects
     .map(({ language, name, description, html_url: htmlUrl }) => `
       <article class="project-card">
         <span class="project-type">${language || 'PROJECT'}</span>
@@ -86,12 +121,14 @@ const loadProjects = async () => {
 
     const repositories = await response.json();
     state.projects = repositories.filter(({ fork }) => !fork);
+    state.filter = 'all';
 
     if (!state.projects.length) {
       setProjectStatus('empty', '표시할 프로젝트가 없습니다.');
       return;
     }
 
+    renderFilters();
     renderProjects();
     setProjectStatus('ready');
   } catch (error) {
@@ -134,6 +171,18 @@ siteNav.querySelectorAll('a').forEach((link) => {
 
 themeToggle.addEventListener('click', () => {
   setTheme(state.theme === 'dark' ? 'light' : 'dark');
+});
+
+projectFilters.addEventListener('click', (event) => {
+  const button = event.target.closest('.project-filter');
+
+  if (!button || button.dataset.filter === state.filter) {
+    return;
+  }
+
+  state.filter = button.dataset.filter;
+  renderFilters();
+  renderProjects();
 });
 
 const observer = new IntersectionObserver(
